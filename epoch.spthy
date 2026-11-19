@@ -9,21 +9,18 @@ rule Init_Epoch:
         Fr(~e)  // just a linear fresh value
     ]
     --[ EpochInit(~e) ]->
-    [ Out(~e), EpochState(~e) ]
+    [ Out(~e), EpochState(~e), !EpochAnnounced(~e) ]
 
 rule Next_Epoch:
     [ EpochState(e), Fr(~f) ]
     --[ EpochIncrement(e), EpochEnd(e) ]->
-    [ EpochState(~f), Out(~f) ]
+    [ EpochState(~f), !EpochAnnounced(~f), Out(~f) ]
 
-/* Alice sends a message with the current epoch */
+/* Alice sends a message with any current or past epoch */
 rule Alice_Send:
-    [ EpochState(e), Fr(~m) ]
+    [ !EpochAnnounced(e), Fr(~m) ]
     --[ Sent(e, ~m) ]->
-    [
-        EpochState(e),  // it's still the same epoch
-        Out(<e, ~m>)
-    ]
+    [ Out(<e, ~m>) ]
 
 /* Bob receives the message and checks the epoch, accepts if it is current */
 rule Bob_Recv:
