@@ -1,36 +1,37 @@
 theory SecureDropEpoch
 begin
 
-builtins: natural-numbers
-
 // Attacker definition?
 
 // create an epoch
 rule Init_Epoch:
-    [ ]
-    --[ EpochInit(%1), OnlyOnce() ]->
-    [ Out(%1), !EpochState(%1) ]
+    [
+        Fr(~e)  // just a linear fresh value
+    ]
+    --[ EpochInit(~e) ]->
+    [ Out(~e), EpochState(~e) ]
 
-// does the OnlyOnce() apply to the whole rule, or the rule with the conditions?
 rule Next_Epoch:
-    [ !EpochState(%e) ]
-    --[ EpochIncrement(%e), EpochEnd(%e) ]->
-    [ !EpochState(%e %+ %1), Out(%e %+ %1) ]
-
-restriction Eq:
-    "All x y #i. Eq(x,y) @i ==> x = y"
+    [ EpochState(e), Fr(~f) ]
+    --[ EpochIncrement(e), EpochEnd(e) ]->
+    [ EpochState(~f), Out(~f) ]
 
 /* Alice sends a message with the current epoch */
 rule Alice_Send:
-    [ !EpochState(%e), Fr(~m) ]
-    --[ Sent(%e, ~m) ]->
-    [ Out(<%e, ~m>) ]
+    [ EpochState(e), Fr(~m) ]
+    --[ Sent(e, ~m) ]->
+    [
+        EpochState(e),  // it's still the same epoch
+        Out(<e, ~m>)
+    ]
 
 /* Bob receives the message and checks the epoch, accepts if it is current */
 rule Bob_Recv:
-  [ !EpochState(%ep), In(<%e, m>) ]
-  --[ BobAccepted(%e, m), Eq(%ep, %e) ]->
-  [ ]
+  [ EpochState(e), In(<e, m>) ]
+  --[ BobAccepted(e, m) ]->
+  [
+        EpochState(e)  // it's still the same epoch
+  ]
 
 // #i is i:temporal
 
@@ -46,7 +47,7 @@ lemma AcceptedAtEpoch:
 /* Bob doesn't accept a message with an old epoch */
 // If Bob accepts a message at epoch a, and the epoch ended at s
 // then bob accepted before it ended
-lemma NoOldEpochAccepted:
+lemma NoOldEpochAccepted [use_induction]:
     "All e_accept m #s #a.
         BobAccepted(e_accept, m) @ a & EpochEnd(e_accept) @ s 
     ==> a < s"
