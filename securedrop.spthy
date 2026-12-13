@@ -523,6 +523,11 @@ lemma Agreement_Journalist[reuse]:
 lemma Easy_SubmissionEquality[reuse]:
   "All id cts1 cts2 #t1 #t2. IsSubmission(id, cts1) @ #t1 & Submit(id, cts2) @ #t2 ==> cts1 = cts2"
 
+lemma Easy_FetchStartNewsroomEquality[reuse]:
+  "All id nr1 nr2 ss1 ss2 #t1 #t2.
+        FetchStart(id, nr1, ss1) @ #t1 & FetchStart(id, nr2, ss2) @ #t2
+    ==> nr1 = nr2"
+
 // Auto-provable in 2345.66s (Tamarin server)
 lemma Auto_FetchingSharedSecretSecrecySourceSubmission[reuse]:
   "All id nr ss j_fetch_pk #t1 #t2 #t3 #t4.

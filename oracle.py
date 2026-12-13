@@ -28,6 +28,12 @@ def matchAgainstList(priorityList, lines):
 re_keys = re.compile(r'^!?[\w_]+_Key\(')
 re_signed_keys = re.compile(r'!KU\( sign\(<\'[\w-]+\'')
 re_illegal_submission = re.compile(r'!Submission\(.+\'g\'(,|>)')
+re_impossible_sub_id = re.compile(r'!Submission\([^,]+,\s*~(?!id\b)')
+
+match = matchAgainstList([re_impossible_sub_id], lines)
+if match is not None:
+  print(match)
+  exit(0)
 
 match = None
 if argv[1] == 'Auto_SecureChannelSources':
@@ -39,6 +45,10 @@ if argv[1] == 'Auto_SecureChannelSources':
     re.compile(r'^(Client|Server)Source'),
     '!Submission',
     'KU( senc',
+  ], lines)
+elif argv[1] == 'Easy_FetchStartNewsroomEquality':
+  match = matchAgainstList([
+    'Submi',
   ], lines)
 elif argv[1] == 'Auto_FetchingSharedSecretSecrecySourceSubmission':
   match = matchAgainstList([
@@ -68,8 +78,8 @@ elif argv[1] == 'Auto_FetchingChallengeSecrecy':
     'senc(~id,',
     re.compile(r'Client_Out\(.+~id'),
     re.compile(r'!Submission.+ ▶. #t1'),
-    '!KU( ~id',
-    '!KU( kdf(<$NR, \'g\'^(~r*',
+    '!KU( ~id )',
+    re.compile(r'!KU\( kdf\(<\$[^,]+, \'g\'\^'),
   ], lines)
 elif argv[1] == 'Secrecy_SourceSubmission':
   match = matchAgainstList([
@@ -84,7 +94,7 @@ elif argv[1] == 'Secrecy_SourceSubmission':
     '!Submission',
     '!KU( ~msg',
     '∀',
-    re.compile(r'Client_Out\(.+~id'),
+    re.compile(r'Client_Out\(.+~id \)'),
     '∃',
   ], lines)
 elif argv[1] == 'Secrecy_JournalistSubmission':
