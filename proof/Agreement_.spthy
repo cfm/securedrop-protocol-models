@@ -1,4 +1,6 @@
-theory SecureDrop begin
+theory SecureDrop
+
+begin
 
 // Function signature and definition of the equational theory E
 
@@ -15,14 +17,7 @@ equations:
     snd(<x.1, x.2>) = x.2,
     verify(sign(x.1, x.2), x.1, pk(x.2)) = true
 
-
-
-
-
-
-
-
-
+heuristic: o "./oracle.py"
 
 rule (modulo E) APKE_MessageSpaceAdversary:
    [ In( m ) ] --[ AdversaryActivity( ) ]-> [ !APKE_MessageSpace( m ) ]
@@ -36,6 +31,14 @@ restriction APKE_Consistency:
     (pt1 = pt2)"
   // safety formula
 
+  /*
+  expanded formula:
+  "∀ ct pkS skR ad info pt1 pt2 #t1 #t2.
+    ((APKE_Dec( ct, pkS, skR, ad, info, pt1 ) @ #t1) ∧
+     (APKE_Dec( ct, pkS, skR, ad, info, pt2 ) @ #t2)) ⇒
+    (pt1 = pt2)"
+  */
+
 restriction APKE_Correctness:
   "∀ pt skAuth skDec ad info mDec #t1 #t2 #t3.
     (((APKE_Dec( APKE_Enc(skAuth, pk(skDec), pt, ad, info), pk(skAuth),
@@ -45,6 +48,17 @@ restriction APKE_Correctness:
      (Honest( pk(skDec) ) @ #t3)) ⇒
     (mDec = pt)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ pt skAuth skDec ad info mDec #t1 #t2 #t3.
+    (((APKE_Dec( APKE_Enc(skAuth, pk(skDec), pt, ad, info), pk(skAuth),
+                 skDec, ad, info, mDec
+       ) @ #t1) ∧
+      (Honest( pk(skAuth) ) @ #t2)) ∧
+     (Honest( pk(skDec) ) @ #t3)) ⇒
+    (mDec = pt)"
+  */
 
 rule (modulo E) APKE_OutsiderAuth1[no_derivcheck]:
    [ In( <~x, pk(~y), pt, ad, info> ) ]
@@ -62,6 +76,16 @@ restriction APKE_OutsiderAuth2:
     (ct = APKE_Enc(skAuth, pk(skDec), mDec, ad, info))"
   // safety formula
 
+  /*
+  expanded formula:
+  "∀ ct skAuth skDec ad info mDec #t1 #t2 #t3.
+    ((((APKE_Dec( ct, pk(skAuth), skDec, ad, info, mDec ) @ #t1) ∧
+       (Honest( pk(skAuth) ) @ #t2)) ∧
+      (Honest( pk(skDec) ) @ #t3)) ∧
+     (¬(mDec = bot))) ⇒
+    (ct = APKE_Enc(skAuth, pk(skDec), mDec, ad, info))"
+  */
+
 rule (modulo E) PKE_MessageSpaceAdversary:
    [ In( m ) ] --[ AdversaryActivity( ) ]-> [ !PKE_MessageSpace( m ) ]
 
@@ -73,12 +97,27 @@ restriction PKE_Consistency:
     (pt1 = pt2)"
   // safety formula
 
+  /*
+  expanded formula:
+  "∀ ct skR pt1 pt2 #t1 #t2.
+    ((PKE_Dec( ct, skR, pt1 ) @ #t1) ∧ (PKE_Dec( ct, skR, pt2 ) @ #t2)) ⇒
+    (pt1 = pt2)"
+  */
+
 restriction PKE_Correctness:
   "∀ pt skR mDec #t1 #t2.
     ((PKE_Dec( PKE_Enc(pk(skR), pt), skR, mDec ) @ #t1) ∧
      (Honest( pk(skR) ) @ #t2)) ⇒
     (mDec = pt)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ pt skR mDec #t1 #t2.
+    ((PKE_Dec( PKE_Enc(pk(skR), pt), skR, mDec ) @ #t1) ∧
+     (Honest( pk(skR) ) @ #t2)) ⇒
+    (mDec = pt)"
+  */
 
 rule (modulo E) ClientOut[color=#ffffff]:
    [ Client_Out( ~sess, $Server, msg ), !SecureDropInstance( $Server ) ]
@@ -165,6 +204,12 @@ restriction PQAttacker:
   "∀ #compr #t.
     ((PQAttack( ) @ #compr) ∧ (PrePQAttack( ) @ #t)) ⇒ (#t < #compr)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ #compr #t.
+    ((PQAttack( ) @ #compr) ∧ (PrePQAttack( ) @ #t)) ⇒ (#t < #compr)"
+  */
 
 rule (modulo E) Register_Newsroom_Key[color=#ffee00]:
    [ Fr( ~ltk ) ]
@@ -2113,19 +2158,17 @@ rule (modulo E) Journalist_Send[color=#0a0aff]:
 rule (modulo E) ServerChallenge[color=#c24bb8, no_derivcheck]:
    [
    Server_In( ~sess, $NR, 'request' ),
-   !Submission( $NR, ~id, <ct1, ct2, 'g'^k2, 'g'^k1> ), Fr( ~r ),
-   Fr( ~chall )
+   !Submission( $NR, ~id, <ct1, ct2, 'g'^k2, 'g'^k1> ), Fr( ~r )
    ]
   --[
-  ServerSource( <'g'^k1^~r, senc(~chall, kdf(<$NR, 'g'^k2^~r>))> ),
-  ClientSource( ~chall ), FetchStart( ~id, $NR, 'g'^k2^~r, ~chall ),
+  ServerSource( <'g'^k1^~r, senc(~id, kdf(<$NR, 'g'^k2^~r>))> ),
+  ClientSource( ~id ), FetchStart( ~id, $NR, 'g'^k2^~r ),
   ClassicSecret( ~r ), IsSubmission( ~id, <ct1, ct2, 'g'^k2, 'g'^k1> ),
   PrePQAttack( )
   ]->
    [
-   Server_Out( ~sess, $NR, <'g'^k1^~r, senc(~chall, kdf(<$NR, 'g'^k2^~r>))>
-   ),
-   Challenged( $NR, ~sess, ~id, ~chall, ct1, ct2 )
+   Server_Out( ~sess, $NR, <'g'^k1^~r, senc(~id, kdf(<$NR, 'g'^k2^~r>))> ),
+   Challenged( $NR, ~sess, ~id, ct1, ct2 )
    ]
 
   // loop breaker: [1]
@@ -2133,49 +2176,49 @@ rule (modulo E) ServerChallenge[color=#c24bb8, no_derivcheck]:
   rule (modulo AC) ServerChallenge[color=#c24bb8, no_derivcheck]:
      [
      Server_In( ~sess, $NR, 'request' ),
-     !Submission( $NR, ~id, <ct1, ct2, z, z.1> ), Fr( ~r ), Fr( ~chall )
+     !Submission( $NR, ~id, <ct1, ct2, z, z.1> ), Fr( ~r )
      ]
     --[
-    ServerSource( <'g'^x, senc(~chall, kdf(<$NR, 'g'^x.1>))> ),
-    ClientSource( ~chall ), FetchStart( ~id, $NR, 'g'^x.1, ~chall ),
+    ServerSource( <'g'^x, senc(~id, kdf(<$NR, 'g'^x.1>))> ),
+    ClientSource( ~id ), FetchStart( ~id, $NR, 'g'^x.1 ),
     ClassicSecret( ~r ), IsSubmission( ~id, <ct1, ct2, z, z.1> ),
     PrePQAttack( )
     ]->
      [
-     Server_Out( ~sess, $NR, <'g'^x, senc(~chall, kdf(<$NR, 'g'^x.1>))> ),
-     Challenged( $NR, ~sess, ~id, ~chall, ct1, ct2 )
+     Server_Out( ~sess, $NR, <'g'^x, senc(~id, kdf(<$NR, 'g'^x.1>))> ),
+     Challenged( $NR, ~sess, ~id, ct1, ct2 )
      ]
     variants (modulo AC)
-    1. ~r    = ~r.20
-       x     = ~r.20
+    1. ~r    = ~r.19
+       x     = ~r.19
        z     = 'g'
-       x.1   = ~r.20
+       x.1   = ~r.19
        z.1   = 'g'
     
-    2. ~r    = ~r.76
-       x     = (~r.76*k1.147)
+    2. ~r    = ~r.75
+       x     = (~r.75*k1.146)
        z     = 'g'
-       x.1   = ~r.76
-       z.1   = 'g'^k1.147
+       x.1   = ~r.75
+       z.1   = 'g'^k1.146
     
-    3. ~r    = ~r.76
-       x     = ~r.76
-       z     = 'g'^k2.147
-       x.1   = (~r.76*k2.147)
+    3. ~r    = ~r.75
+       x     = ~r.75
+       z     = 'g'^k2.146
+       x.1   = (~r.75*k2.146)
        z.1   = 'g'
     
-    4. ~r    = ~r.76
-       x     = (~r.76*k1.147)
-       z     = 'g'^k2.147
-       x.1   = (~r.76*k2.147)
-       z.1   = 'g'^k1.147
+    4. ~r    = ~r.75
+       x     = (~r.75*k1.146)
+       z     = 'g'^k2.146
+       x.1   = (~r.75*k2.146)
+       z.1   = 'g'^k1.146
     // loop breaker: [1]
   */
 
 rule (modulo E) ServerChallengeSuccess[color=#c24bb8]:
    [
-   Challenged( $NR, ~sess, ~id, ~chall, ct1, ct2 ), FetchToken( ~id ),
-   Server_In( ~sess, $NR, ~chall )
+   Challenged( $NR, ~sess, ~id, ct1, ct2 ), FetchToken( ~id ),
+   Server_In( ~sess, $NR, ~id )
    ]
   --[ Fetched( ~id ), PrePQAttack( ) ]->
    [ Server_Out( ~sess, $NR, <ct1, ct2> ) ]
@@ -2207,6 +2250,12 @@ restriction SubmissionAccessTime:
   "∀ id #t1 #t2.
     ((DBRead( id ) @ #t1) ∧ (Fetched( id ) @ #t2)) ⇒ (#t1 < #t2)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ id #t1 #t2.
+    ((DBRead( id ) @ #t1) ∧ (Fetched( id ) @ #t2)) ⇒ (#t1 < #t2)"
+  */
 
 lemma Easy_Submissions [sources]:
   all-traces
@@ -2260,9 +2309,19 @@ restriction Eq:
   "∀ t1 t2 #x. (Eq( t1, t2 ) @ #x) ⇒ (t1 = t2)"
   // safety formula
 
+  /*
+  expanded formula:
+  "∀ t1 t2 #x. (Eq( t1, t2 ) @ #x) ⇒ (t1 = t2)"
+  */
+
 restriction OnlyOnce:
   "∀ x #i #j. ((OnlyOnce( x ) @ #i) ∧ (OnlyOnce( x ) @ #j)) ⇒ (#i = #j)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ x #i #j. ((OnlyOnce( x ) @ #i) ∧ (OnlyOnce( x ) @ #j)) ⇒ (#i = #j)"
+  */
 
 lemma Executability:
   exists-trace
@@ -22800,10 +22859,25 @@ guarded formula characterizing all counter-examples:
 */
 by sorry
 
+lemma Easy_FetchStartNewsroomEquality [reuse]:
+  all-traces
+  "∀ id nr1 nr2 ss1 ss2 #t1 #t2.
+    ((FetchStart( id, nr1, ss1 ) @ #t1) ∧
+     (FetchStart( id, nr2, ss2 ) @ #t2)) ⇒
+    (nr1 = nr2)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ id nr1 nr2 ss1 ss2 #t1 #t2.
+  (FetchStart( id, nr1, ss1 ) @ #t1) ∧ (FetchStart( id, nr2, ss2 ) @ #t2)
+ ∧
+  ¬(nr1 = nr2)"
+*/
+by sorry
+
 lemma Auto_FetchingSharedSecretSecrecySourceSubmission [reuse]:
   all-traces
-  "∀ id nr ss chall j_fetch_pk #t1 #t2 #t3 #t4.
-    (((((FetchStart( id, nr, ss, chall ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
+  "∀ id nr ss j_fetch_pk #t1 #t2 #t3 #t4.
+    (((((FetchStart( id, nr, ss ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
        (SourceSubmissionFor( id, j_fetch_pk ) @ #t3)) ∧
       (!KU( ss ) @ #t4)) ∧
      (#t4 < #t2)) ⇒
@@ -22813,8 +22887,8 @@ lemma Auto_FetchingSharedSecretSecrecySourceSubmission [reuse]:
      (∃ #x. (Reveal_Newsroom_Key( nr ) @ #x) ∧ (#x < #t3)))"
 /*
 guarded formula characterizing all counter-examples:
-"∃ id nr ss chall j_fetch_pk #t1 #t2 #t3 #t4.
-  (FetchStart( id, nr, ss, chall ) @ #t1) ∧
+"∃ id nr ss j_fetch_pk #t1 #t2 #t3 #t4.
+  (FetchStart( id, nr, ss ) @ #t1) ∧
   (Fetched( id ) @ #t2) ∧
   (SourceSubmissionFor( id, j_fetch_pk ) @ #t3) ∧
   (!KU( ss ) @ #t4)
@@ -22829,8 +22903,8 @@ by sorry
 
 lemma Auto_FetchingSharedSecretSecrecyJournalistSubmission [reuse]:
   all-traces
-  "∀ id nr ss chall s_fetch_pk #t1 #t2 #t3 #t4 #t5.
-    ((((((FetchStart( id, nr, ss, chall ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
+  "∀ id nr ss s_fetch_pk #t1 #t2 #t3 #t4 #t5.
+    ((((((FetchStart( id, nr, ss ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
         (JournalistSubmissionFor( id, s_fetch_pk ) @ #t3)) ∧
        (SourceFetchPk( s_fetch_pk ) @ #t4)) ∧
       (!KU( ss ) @ #t5)) ∧
@@ -22838,8 +22912,8 @@ lemma Auto_FetchingSharedSecretSecrecyJournalistSubmission [reuse]:
     (∃ #x. (Reveal_Source_Fetching( s_fetch_pk ) @ #x) ∧ (#x < #t2))"
 /*
 guarded formula characterizing all counter-examples:
-"∃ id nr ss chall s_fetch_pk #t1 #t2 #t3 #t4 #t5.
-  (FetchStart( id, nr, ss, chall ) @ #t1) ∧
+"∃ id nr ss s_fetch_pk #t1 #t2 #t3 #t4 #t5.
+  (FetchStart( id, nr, ss ) @ #t1) ∧
   (Fetched( id ) @ #t2) ∧
   (JournalistSubmissionFor( id, s_fetch_pk ) @ #t3) ∧
   (SourceFetchPk( s_fetch_pk ) @ #t4) ∧
@@ -22852,29 +22926,34 @@ by sorry
 
 lemma Auto_FetchingChallengeSecrecy [reuse]:
   all-traces
-  "∀ id nr ss chall #t1 #t2 #t4.
-    (((((FetchStart( id, nr, ss, chall ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
-       (!KU( chall ) @ #t4)) ∧
+  "∀ id nr ss #t1 #t2 #t4.
+    (((((FetchStart( id, nr, ss ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
+       (!KU( id ) @ #t4)) ∧
       (#t4 < #t2)) ∧
      ((∃ j_fetch_pk #t2.1. SourceSubmissionFor( id, j_fetch_pk ) @ #t2.1) ∨
       (∃ s_fetch_pk #t2.1 #t3.
         (JournalistSubmissionFor( id, s_fetch_pk ) @ #t2.1) ∧
         (SourceFetchPk( s_fetch_pk ) @ #t3)))) ⇒
-    ((∃ #x. (!KU( ss ) @ #x) ∧ (#x < #t4)) ∨
+    ((∃ ss_any #t0 #x.
+       ((FetchStart( id, nr, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)) ∧
+       (#x < #t4)) ∨
      (∃ #x. SecureDropInstanceCompromise( nr ) @ #x))"
 /*
 guarded formula characterizing all counter-examples:
-"∃ id nr ss chall #t1 #t2 #t4.
-  (FetchStart( id, nr, ss, chall ) @ #t1) ∧
+"∃ id nr ss #t1 #t2 #t4.
+  (FetchStart( id, nr, ss ) @ #t1) ∧
   (Fetched( id ) @ #t2) ∧
-  (!KU( chall ) @ #t4)
+  (!KU( id ) @ #t4)
  ∧
   (#t4 < #t2) ∧
   (((∃ j_fetch_pk #t2.1. (SourceSubmissionFor( id, j_fetch_pk ) @ #t2.1)) ∨
     (∃ s_fetch_pk #t2.1 #t3.
       (JournalistSubmissionFor( id, s_fetch_pk ) @ #t2.1) ∧
       (SourceFetchPk( s_fetch_pk ) @ #t3)))) ∧
-  (∀ #x. (!KU( ss ) @ #x) ⇒ ¬(#x < #t4)) ∧
+  (∀ ss_any #t0 #x.
+    (FetchStart( id, nr, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
+   ⇒
+    ¬(#x < #t4)) ∧
   (∀ #x. (SecureDropInstanceCompromise( nr ) @ #x) ⇒ ⊥)"
 */
 by sorry
@@ -22957,46 +23036,14 @@ guarded formula characterizing all counter-examples:
 */
 by sorry
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /* All wellformedness checks were successful. */
 
 /*
 Generated from:
-Tamarin version 1.11.0
+Tamarin version 1.12.0
 Maude version 3.5
-Git revision: 60154410af80bc7664662a63f5dfcffb12f98903, branch: cli-oracle-quit
-Compiled at: 2025-11-07 16:07:16.928254149 UTC
+Git revision: 82780bbaf3328a45f624ddb41e51bf75425f851c (with uncommited changes), branch: master
+Compiled at: 2026-03-07 14:22:39.174278293 UTC
 */
 
 end

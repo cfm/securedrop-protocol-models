@@ -1,4 +1,6 @@
-theory SecureDrop begin
+theory SecureDrop
+
+begin
 
 // Function signature and definition of the equational theory E
 
@@ -15,14 +17,7 @@ equations:
     snd(<x.1, x.2>) = x.2,
     verify(sign(x.1, x.2), x.1, pk(x.2)) = true
 
-
-
-
-
-
-
-
-
+heuristic: o "./oracle.py"
 
 rule (modulo E) APKE_MessageSpaceAdversary:
    [ In( m ) ] --[ AdversaryActivity( ) ]-> [ !APKE_MessageSpace( m ) ]
@@ -36,6 +31,14 @@ restriction APKE_Consistency:
     (pt1 = pt2)"
   // safety formula
 
+  /*
+  expanded formula:
+  "∀ ct pkS skR ad info pt1 pt2 #t1 #t2.
+    ((APKE_Dec( ct, pkS, skR, ad, info, pt1 ) @ #t1) ∧
+     (APKE_Dec( ct, pkS, skR, ad, info, pt2 ) @ #t2)) ⇒
+    (pt1 = pt2)"
+  */
+
 restriction APKE_Correctness:
   "∀ pt skAuth skDec ad info mDec #t1 #t2 #t3.
     (((APKE_Dec( APKE_Enc(skAuth, pk(skDec), pt, ad, info), pk(skAuth),
@@ -45,6 +48,17 @@ restriction APKE_Correctness:
      (Honest( pk(skDec) ) @ #t3)) ⇒
     (mDec = pt)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ pt skAuth skDec ad info mDec #t1 #t2 #t3.
+    (((APKE_Dec( APKE_Enc(skAuth, pk(skDec), pt, ad, info), pk(skAuth),
+                 skDec, ad, info, mDec
+       ) @ #t1) ∧
+      (Honest( pk(skAuth) ) @ #t2)) ∧
+     (Honest( pk(skDec) ) @ #t3)) ⇒
+    (mDec = pt)"
+  */
 
 rule (modulo E) APKE_OutsiderAuth1[no_derivcheck]:
    [ In( <~x, pk(~y), pt, ad, info> ) ]
@@ -62,6 +76,16 @@ restriction APKE_OutsiderAuth2:
     (ct = APKE_Enc(skAuth, pk(skDec), mDec, ad, info))"
   // safety formula
 
+  /*
+  expanded formula:
+  "∀ ct skAuth skDec ad info mDec #t1 #t2 #t3.
+    ((((APKE_Dec( ct, pk(skAuth), skDec, ad, info, mDec ) @ #t1) ∧
+       (Honest( pk(skAuth) ) @ #t2)) ∧
+      (Honest( pk(skDec) ) @ #t3)) ∧
+     (¬(mDec = bot))) ⇒
+    (ct = APKE_Enc(skAuth, pk(skDec), mDec, ad, info))"
+  */
+
 rule (modulo E) PKE_MessageSpaceAdversary:
    [ In( m ) ] --[ AdversaryActivity( ) ]-> [ !PKE_MessageSpace( m ) ]
 
@@ -73,12 +97,27 @@ restriction PKE_Consistency:
     (pt1 = pt2)"
   // safety formula
 
+  /*
+  expanded formula:
+  "∀ ct skR pt1 pt2 #t1 #t2.
+    ((PKE_Dec( ct, skR, pt1 ) @ #t1) ∧ (PKE_Dec( ct, skR, pt2 ) @ #t2)) ⇒
+    (pt1 = pt2)"
+  */
+
 restriction PKE_Correctness:
   "∀ pt skR mDec #t1 #t2.
     ((PKE_Dec( PKE_Enc(pk(skR), pt), skR, mDec ) @ #t1) ∧
      (Honest( pk(skR) ) @ #t2)) ⇒
     (mDec = pt)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ pt skR mDec #t1 #t2.
+    ((PKE_Dec( PKE_Enc(pk(skR), pt), skR, mDec ) @ #t1) ∧
+     (Honest( pk(skR) ) @ #t2)) ⇒
+    (mDec = pt)"
+  */
 
 rule (modulo E) ClientOut[color=#ffffff]:
    [ Client_Out( ~sess, $Server, msg ), !SecureDropInstance( $Server ) ]
@@ -165,6 +204,12 @@ restriction PQAttacker:
   "∀ #compr #t.
     ((PQAttack( ) @ #compr) ∧ (PrePQAttack( ) @ #t)) ⇒ (#t < #compr)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ #compr #t.
+    ((PQAttack( ) @ #compr) ∧ (PrePQAttack( ) @ #t)) ⇒ (#t < #compr)"
+  */
 
 rule (modulo E) Register_Newsroom_Key[color=#ffee00]:
    [ Fr( ~ltk ) ]
@@ -2113,19 +2158,17 @@ rule (modulo E) Journalist_Send[color=#0a0aff]:
 rule (modulo E) ServerChallenge[color=#c24bb8, no_derivcheck]:
    [
    Server_In( ~sess, $NR, 'request' ),
-   !Submission( $NR, ~id, <ct1, ct2, 'g'^k2, 'g'^k1> ), Fr( ~r ),
-   Fr( ~chall )
+   !Submission( $NR, ~id, <ct1, ct2, 'g'^k2, 'g'^k1> ), Fr( ~r )
    ]
   --[
-  ServerSource( <'g'^k1^~r, senc(~chall, kdf(<$NR, 'g'^k2^~r>))> ),
-  ClientSource( ~chall ), FetchStart( ~id, $NR, 'g'^k2^~r, ~chall ),
+  ServerSource( <'g'^k1^~r, senc(~id, kdf(<$NR, 'g'^k2^~r>))> ),
+  ClientSource( ~id ), FetchStart( ~id, $NR, 'g'^k2^~r ),
   ClassicSecret( ~r ), IsSubmission( ~id, <ct1, ct2, 'g'^k2, 'g'^k1> ),
   PrePQAttack( )
   ]->
    [
-   Server_Out( ~sess, $NR, <'g'^k1^~r, senc(~chall, kdf(<$NR, 'g'^k2^~r>))>
-   ),
-   Challenged( $NR, ~sess, ~id, ~chall, ct1, ct2 )
+   Server_Out( ~sess, $NR, <'g'^k1^~r, senc(~id, kdf(<$NR, 'g'^k2^~r>))> ),
+   Challenged( $NR, ~sess, ~id, ct1, ct2 )
    ]
 
   // loop breaker: [1]
@@ -2133,49 +2176,49 @@ rule (modulo E) ServerChallenge[color=#c24bb8, no_derivcheck]:
   rule (modulo AC) ServerChallenge[color=#c24bb8, no_derivcheck]:
      [
      Server_In( ~sess, $NR, 'request' ),
-     !Submission( $NR, ~id, <ct1, ct2, z, z.1> ), Fr( ~r ), Fr( ~chall )
+     !Submission( $NR, ~id, <ct1, ct2, z, z.1> ), Fr( ~r )
      ]
     --[
-    ServerSource( <'g'^x, senc(~chall, kdf(<$NR, 'g'^x.1>))> ),
-    ClientSource( ~chall ), FetchStart( ~id, $NR, 'g'^x.1, ~chall ),
+    ServerSource( <'g'^x, senc(~id, kdf(<$NR, 'g'^x.1>))> ),
+    ClientSource( ~id ), FetchStart( ~id, $NR, 'g'^x.1 ),
     ClassicSecret( ~r ), IsSubmission( ~id, <ct1, ct2, z, z.1> ),
     PrePQAttack( )
     ]->
      [
-     Server_Out( ~sess, $NR, <'g'^x, senc(~chall, kdf(<$NR, 'g'^x.1>))> ),
-     Challenged( $NR, ~sess, ~id, ~chall, ct1, ct2 )
+     Server_Out( ~sess, $NR, <'g'^x, senc(~id, kdf(<$NR, 'g'^x.1>))> ),
+     Challenged( $NR, ~sess, ~id, ct1, ct2 )
      ]
     variants (modulo AC)
-    1. ~r    = ~r.20
-       x     = ~r.20
+    1. ~r    = ~r.19
+       x     = ~r.19
        z     = 'g'
-       x.1   = ~r.20
+       x.1   = ~r.19
        z.1   = 'g'
     
-    2. ~r    = ~r.76
-       x     = (~r.76*k1.147)
+    2. ~r    = ~r.75
+       x     = (~r.75*k1.146)
        z     = 'g'
-       x.1   = ~r.76
-       z.1   = 'g'^k1.147
+       x.1   = ~r.75
+       z.1   = 'g'^k1.146
     
-    3. ~r    = ~r.76
-       x     = ~r.76
-       z     = 'g'^k2.147
-       x.1   = (~r.76*k2.147)
+    3. ~r    = ~r.75
+       x     = ~r.75
+       z     = 'g'^k2.146
+       x.1   = (~r.75*k2.146)
        z.1   = 'g'
     
-    4. ~r    = ~r.76
-       x     = (~r.76*k1.147)
-       z     = 'g'^k2.147
-       x.1   = (~r.76*k2.147)
-       z.1   = 'g'^k1.147
+    4. ~r    = ~r.75
+       x     = (~r.75*k1.146)
+       z     = 'g'^k2.146
+       x.1   = (~r.75*k2.146)
+       z.1   = 'g'^k1.146
     // loop breaker: [1]
   */
 
 rule (modulo E) ServerChallengeSuccess[color=#c24bb8]:
    [
-   Challenged( $NR, ~sess, ~id, ~chall, ct1, ct2 ), FetchToken( ~id ),
-   Server_In( ~sess, $NR, ~chall )
+   Challenged( $NR, ~sess, ~id, ct1, ct2 ), FetchToken( ~id ),
+   Server_In( ~sess, $NR, ~id )
    ]
   --[ Fetched( ~id ), PrePQAttack( ) ]->
    [ Server_Out( ~sess, $NR, <ct1, ct2> ) ]
@@ -2207,6 +2250,12 @@ restriction SubmissionAccessTime:
   "∀ id #t1 #t2.
     ((DBRead( id ) @ #t1) ∧ (Fetched( id ) @ #t2)) ⇒ (#t1 < #t2)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ id #t1 #t2.
+    ((DBRead( id ) @ #t1) ∧ (Fetched( id ) @ #t2)) ⇒ (#t1 < #t2)"
+  */
 
 lemma Easy_Submissions [sources]:
   all-traces
@@ -2260,9 +2309,19 @@ restriction Eq:
   "∀ t1 t2 #x. (Eq( t1, t2 ) @ #x) ⇒ (t1 = t2)"
   // safety formula
 
+  /*
+  expanded formula:
+  "∀ t1 t2 #x. (Eq( t1, t2 ) @ #x) ⇒ (t1 = t2)"
+  */
+
 restriction OnlyOnce:
   "∀ x #i #j. ((OnlyOnce( x ) @ #i) ∧ (OnlyOnce( x ) @ #j)) ⇒ (#i = #j)"
   // safety formula
+
+  /*
+  expanded formula:
+  "∀ x #i #j. ((OnlyOnce( x ) @ #i) ∧ (OnlyOnce( x ) @ #j)) ⇒ (#i = #j)"
+  */
 
 lemma Executability:
   exists-trace
@@ -2408,10 +2467,25 @@ guarded formula characterizing all counter-examples:
 */
 by sorry
 
+lemma Easy_FetchStartNewsroomEquality [reuse]:
+  all-traces
+  "∀ id nr1 nr2 ss1 ss2 #t1 #t2.
+    ((FetchStart( id, nr1, ss1 ) @ #t1) ∧
+     (FetchStart( id, nr2, ss2 ) @ #t2)) ⇒
+    (nr1 = nr2)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ id nr1 nr2 ss1 ss2 #t1 #t2.
+  (FetchStart( id, nr1, ss1 ) @ #t1) ∧ (FetchStart( id, nr2, ss2 ) @ #t2)
+ ∧
+  ¬(nr1 = nr2)"
+*/
+by sorry
+
 lemma Auto_FetchingSharedSecretSecrecySourceSubmission [reuse]:
   all-traces
-  "∀ id nr ss chall j_fetch_pk #t1 #t2 #t3 #t4.
-    (((((FetchStart( id, nr, ss, chall ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
+  "∀ id nr ss j_fetch_pk #t1 #t2 #t3 #t4.
+    (((((FetchStart( id, nr, ss ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
        (SourceSubmissionFor( id, j_fetch_pk ) @ #t3)) ∧
       (!KU( ss ) @ #t4)) ∧
      (#t4 < #t2)) ⇒
@@ -2421,8 +2495,8 @@ lemma Auto_FetchingSharedSecretSecrecySourceSubmission [reuse]:
      (∃ #x. (Reveal_Newsroom_Key( nr ) @ #x) ∧ (#x < #t3)))"
 /*
 guarded formula characterizing all counter-examples:
-"∃ id nr ss chall j_fetch_pk #t1 #t2 #t3 #t4.
-  (FetchStart( id, nr, ss, chall ) @ #t1) ∧
+"∃ id nr ss j_fetch_pk #t1 #t2 #t3 #t4.
+  (FetchStart( id, nr, ss ) @ #t1) ∧
   (Fetched( id ) @ #t2) ∧
   (SourceSubmissionFor( id, j_fetch_pk ) @ #t3) ∧
   (!KU( ss ) @ #t4)
@@ -2437,8 +2511,8 @@ by sorry
 
 lemma Auto_FetchingSharedSecretSecrecyJournalistSubmission [reuse]:
   all-traces
-  "∀ id nr ss chall s_fetch_pk #t1 #t2 #t3 #t4 #t5.
-    ((((((FetchStart( id, nr, ss, chall ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
+  "∀ id nr ss s_fetch_pk #t1 #t2 #t3 #t4 #t5.
+    ((((((FetchStart( id, nr, ss ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
         (JournalistSubmissionFor( id, s_fetch_pk ) @ #t3)) ∧
        (SourceFetchPk( s_fetch_pk ) @ #t4)) ∧
       (!KU( ss ) @ #t5)) ∧
@@ -2446,8 +2520,8 @@ lemma Auto_FetchingSharedSecretSecrecyJournalistSubmission [reuse]:
     (∃ #x. (Reveal_Source_Fetching( s_fetch_pk ) @ #x) ∧ (#x < #t2))"
 /*
 guarded formula characterizing all counter-examples:
-"∃ id nr ss chall s_fetch_pk #t1 #t2 #t3 #t4 #t5.
-  (FetchStart( id, nr, ss, chall ) @ #t1) ∧
+"∃ id nr ss s_fetch_pk #t1 #t2 #t3 #t4 #t5.
+  (FetchStart( id, nr, ss ) @ #t1) ∧
   (Fetched( id ) @ #t2) ∧
   (JournalistSubmissionFor( id, s_fetch_pk ) @ #t3) ∧
   (SourceFetchPk( s_fetch_pk ) @ #t4) ∧
@@ -2460,29 +2534,34 @@ by sorry
 
 lemma Auto_FetchingChallengeSecrecy [reuse]:
   all-traces
-  "∀ id nr ss chall #t1 #t2 #t4.
-    (((((FetchStart( id, nr, ss, chall ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
-       (!KU( chall ) @ #t4)) ∧
+  "∀ id nr ss #t1 #t2 #t4.
+    (((((FetchStart( id, nr, ss ) @ #t1) ∧ (Fetched( id ) @ #t2)) ∧
+       (!KU( id ) @ #t4)) ∧
       (#t4 < #t2)) ∧
      ((∃ j_fetch_pk #t2.1. SourceSubmissionFor( id, j_fetch_pk ) @ #t2.1) ∨
       (∃ s_fetch_pk #t2.1 #t3.
         (JournalistSubmissionFor( id, s_fetch_pk ) @ #t2.1) ∧
         (SourceFetchPk( s_fetch_pk ) @ #t3)))) ⇒
-    ((∃ #x. (!KU( ss ) @ #x) ∧ (#x < #t4)) ∨
+    ((∃ ss_any #t0 #x.
+       ((FetchStart( id, nr, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)) ∧
+       (#x < #t4)) ∨
      (∃ #x. SecureDropInstanceCompromise( nr ) @ #x))"
 /*
 guarded formula characterizing all counter-examples:
-"∃ id nr ss chall #t1 #t2 #t4.
-  (FetchStart( id, nr, ss, chall ) @ #t1) ∧
+"∃ id nr ss #t1 #t2 #t4.
+  (FetchStart( id, nr, ss ) @ #t1) ∧
   (Fetched( id ) @ #t2) ∧
-  (!KU( chall ) @ #t4)
+  (!KU( id ) @ #t4)
  ∧
   (#t4 < #t2) ∧
   (((∃ j_fetch_pk #t2.1. (SourceSubmissionFor( id, j_fetch_pk ) @ #t2.1)) ∨
     (∃ s_fetch_pk #t2.1 #t3.
       (JournalistSubmissionFor( id, s_fetch_pk ) @ #t2.1) ∧
       (SourceFetchPk( s_fetch_pk ) @ #t3)))) ∧
-  (∀ #x. (!KU( ss ) @ #x) ⇒ ¬(#x < #t4)) ∧
+  (∀ ss_any #t0 #x.
+    (FetchStart( id, nr, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
+   ⇒
+    ¬(#x < #t4)) ∧
   (∀ #x. (SecureDropInstanceCompromise( nr ) @ #x) ⇒ ⊥)"
 */
 by sorry
@@ -2537,33 +2616,17 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                ) @ #vk.14 )
           case Journalist_Enrollment
           solve( !KU( ~msg ) @ #vk.15 )
+            case ServerAdversaryFromClient_case_1
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.2 )
+          next
+            case ServerAdversaryFromClient_case_2
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.2 )
+          next
             case ServerToAdversaryClient_case_01
-            solve( !Submission( $Server, ~id.1,
-                                <
-                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
-                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
-                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
-                                          $NR, 'g'^~j_fetching_sk), 
-                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 'g'
-                                >
-                   ) ▶₁ #vr.16 )
-              case AdversarySubmit
-              by contradiction /* cyclic */
-            qed
+            by solve( !Submission( $Server, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #vr.13 )
           next
             case ServerToAdversaryClient_case_02
-            solve( !Submission( $Server, ~id.1,
-                                <
-                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
-                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
-                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
-                                          $NR, 'g'^~j_fetching_sk), 
-                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
-                                 'g'>
-                   ) ▶₁ #vr.16 )
-              case AdversarySubmit
-              by contradiction /* cyclic */
-            qed
+            by solve( !Submission( $Server, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #vr.13 )
           next
             case ServerToAdversaryClient_case_03
             solve( !Submission( $Server, ~id.1,
@@ -2572,8 +2635,8 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                                           <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
                                            pk(kdf(<'pke', ~passphrase>)), ~msg>,
                                           $NR, 'g'^~j_fetching_sk), 
-                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 
-                                 'g'^k1>
+                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 'g'
+                                >
                    ) ▶₁ #vr.16 )
               case AdversarySubmit
               by contradiction /* cyclic */
@@ -2587,65 +2650,10 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                                            pk(kdf(<'pke', ~passphrase>)), ~msg>,
                                           $NR, 'g'^~j_fetching_sk), 
                                  PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
-                                 'g'^k1>
+                                 'g'>
                    ) ▶₁ #vr.16 )
               case AdversarySubmit
               by contradiction /* cyclic */
-            next
-              case Source_Send
-              solve( ((∀ #x #y.
-                        (Fetched( ~id ) @ #x) ∧
-                        (Reveal_Journalist_Fetching( 'g'^~j_fetching_sk ) @ #y)
-                       ⇒
-                        ¬(#y < #x)) ∧
-                      (∀ #x. (SecureDropInstanceReadAccess( $NR ) @ #x) ⇒ ⊥) ∧
-                      (∀ #x. (SecureDropInstanceCompromise( $NR ) @ #x) ⇒ ⊥))  ∥
-                     (∀ #x. (Reveal_Journalist_EAPKE( pk(~j_eapke_sk) ) @ #x) ⇒ ⊥) )
-                case case_1
-                solve( Client_Out( ~sess.1, $NR, ~chall ) ▶₀ #vr.18 )
-                  case Journalist_ChallengeResponse_case_1
-                  by contradiction /* from formulas */
-                next
-                  case Journalist_ChallengeResponse_case_2
-                  by contradiction /* from formulas */
-                next
-                  case Journalist_ChallengeResponse_case_3
-                  by contradiction /* from formulas */
-                next
-                  case Journalist_ChallengeResponse_case_4
-                  by contradiction /* from formulas */
-                next
-                  case Journalist_ChallengeResponse_case_5
-                  by contradiction /* from formulas */
-                next
-                  case Journalist_ChallengeResponse_case_6
-                  by contradiction /* from formulas */
-                next
-                  case Journalist_ChallengeResponse_case_7
-                  by contradiction /* from formulas */
-                next
-                  case Source_ChallengeResponse_case_1
-                  by contradiction /* from formulas */
-                next
-                  case Source_ChallengeResponse_case_2
-                  by contradiction /* from formulas */
-                next
-                  case Source_ChallengeResponse_case_3
-                  by contradiction /* from formulas */
-                next
-                  case Source_ChallengeResponse_case_4
-                  by contradiction /* from formulas */
-                next
-                  case Source_ChallengeResponse_case_5
-                  by contradiction /* from formulas */
-                next
-                  case Source_ChallengeResponse_case_6
-                  by contradiction /* from formulas */
-                qed
-              next
-                case case_2
-                by contradiction /* from formulas */
-              qed
             qed
           next
             case ServerToAdversaryClient_case_05
@@ -2655,8 +2663,8 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                                           <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
                                            pk(kdf(<'pke', ~passphrase>)), ~msg>,
                                           $NR, 'g'^~j_fetching_sk), 
-                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 'g'
-                                >
+                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 
+                                 'g'^k1>
                    ) ▶₁ #vr.16 )
               case AdversarySubmit
               by contradiction /* cyclic */
@@ -2670,34 +2678,6 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                                            pk(kdf(<'pke', ~passphrase>)), ~msg>,
                                           $NR, 'g'^~j_fetching_sk), 
                                  PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
-                                 'g'>
-                   ) ▶₁ #vr.16 )
-              case AdversarySubmit
-              by contradiction /* cyclic */
-            qed
-          next
-            case ServerToAdversaryClient_case_07
-            solve( !Submission( $Server, ~id.1,
-                                <
-                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
-                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
-                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
-                                          $NR, 'g'^~j_fetching_sk), 
-                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 
-                                 'g'^k1>
-                   ) ▶₁ #vr.16 )
-              case AdversarySubmit
-              by contradiction /* cyclic */
-            qed
-          next
-            case ServerToAdversaryClient_case_08
-            solve( !Submission( $Server, ~id.1,
-                                <
-                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
-                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
-                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
-                                          $NR, 'g'^~j_fetching_sk), 
-                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
                                  'g'^k1>
                    ) ▶₁ #vr.16 )
               case AdversarySubmit
@@ -2713,7 +2693,7 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                       (∀ #x. (SecureDropInstanceCompromise( $NR ) @ #x) ⇒ ⊥))  ∥
                      (∀ #x. (Reveal_Journalist_EAPKE( pk(~j_eapke_sk) ) @ #x) ⇒ ⊥) )
                 case case_1
-                solve( Client_Out( ~sess.1, $NR, ~chall ) ▶₀ #vr.18 )
+                solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.18 )
                   case Journalist_ChallengeResponse_case_1
                   by contradiction /* from formulas */
                 next
@@ -2733,6 +2713,9 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                   by contradiction /* from formulas */
                 next
                   case Journalist_ChallengeResponse_case_7
+                  by contradiction /* from formulas */
+                next
+                  case Journalist_ChallengeResponse_case_8
                   by contradiction /* from formulas */
                 next
                   case Source_ChallengeResponse_case_1
@@ -2759,7 +2742,7 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
               qed
             qed
           next
-            case ServerToAdversaryClient_case_09
+            case ServerToAdversaryClient_case_07
             solve( !Submission( $Server, ~id.1,
                                 <
                                  APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
@@ -2768,6 +2751,34 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                                           $NR, 'g'^~j_fetching_sk), 
                                  PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 'g'
                                 >
+                   ) ▶₁ #vr.16 )
+              case AdversarySubmit
+              by contradiction /* cyclic */
+            qed
+          next
+            case ServerToAdversaryClient_case_08
+            solve( !Submission( $Server, ~id.1,
+                                <
+                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
+                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
+                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
+                                          $NR, 'g'^~j_fetching_sk), 
+                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
+                                 'g'>
+                   ) ▶₁ #vr.16 )
+              case AdversarySubmit
+              by contradiction /* cyclic */
+            qed
+          next
+            case ServerToAdversaryClient_case_09
+            solve( !Submission( $Server, ~id.1,
+                                <
+                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
+                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
+                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
+                                          $NR, 'g'^~j_fetching_sk), 
+                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 
+                                 'g'^k1>
                    ) ▶₁ #vr.16 )
               case AdversarySubmit
               by contradiction /* cyclic */
@@ -2781,34 +2792,6 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                                            pk(kdf(<'pke', ~passphrase>)), ~msg>,
                                           $NR, 'g'^~j_fetching_sk), 
                                  PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
-                                 'g'>
-                   ) ▶₁ #vr.16 )
-              case AdversarySubmit
-              by contradiction /* cyclic */
-            qed
-          next
-            case ServerToAdversaryClient_case_11
-            solve( !Submission( $Server, ~id.1,
-                                <
-                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
-                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
-                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
-                                          $NR, 'g'^~j_fetching_sk), 
-                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 
-                                 'g'^k1>
-                   ) ▶₁ #vr.16 )
-              case AdversarySubmit
-              by contradiction /* cyclic */
-            qed
-          next
-            case ServerToAdversaryClient_case_12
-            solve( !Submission( $Server, ~id.1,
-                                <
-                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
-                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
-                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
-                                          $NR, 'g'^~j_fetching_sk), 
-                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
                                  'g'^k1>
                    ) ▶₁ #vr.16 )
               case AdversarySubmit
@@ -2824,35 +2807,47 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                       (∀ #x. (SecureDropInstanceCompromise( $NR ) @ #x) ⇒ ⊥))  ∥
                      (∀ #x. (Reveal_Journalist_EAPKE( pk(~j_eapke_sk) ) @ #x) ⇒ ⊥) )
                 case case_1
-                solve( ((∀ j_fetch_pk #t2.
-                          (SourceSubmissionFor( ~id, j_fetch_pk ) @ #t2) ⇒ ⊥) ∧
-                        (∀ s_fetch_pk #t2 #t3.
-                          (JournalistSubmissionFor( ~id, s_fetch_pk ) @ #t2) ∧
-                          (SourceFetchPk( s_fetch_pk ) @ #t3)
-                         ⇒
-                          ⊥))  ∥
-                       (∃ #x.1. (!KU( 'g'^(~j_fetching_sk*~r*~x) ) @ #x.1) ∧ #x.1 < #vk.18)  ∥
-                       (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
-                  case case_1
+                solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.18 )
+                  case Journalist_ChallengeResponse_case_1
                   by contradiction /* from formulas */
                 next
-                  case case_2
-                  solve( (∃ #x.
-                           (Reveal_Journalist_Fetching( 'g'^~j_fetching_sk ) @ #x) ∧ #x < #vr.13)  ∥
-                         (∃ j_sig_pk #x.
-                           (Reveal_Journalist_SIG_Key( $NR, j_sig_pk ) @ #x) ∧ #x < #t)  ∥
-                         (∃ #x. (Reveal_Newsroom_Key( $NR ) @ #x) ∧ #x < #t) )
-                    case case_1
-                    by contradiction /* from formulas */
-                  next
-                    case case_2
-                    by contradiction /* from formulas */
-                  next
-                    case case_3
-                    by contradiction /* from formulas */
-                  qed
+                  case Journalist_ChallengeResponse_case_2
+                  by contradiction /* from formulas */
                 next
-                  case case_3
+                  case Journalist_ChallengeResponse_case_3
+                  by contradiction /* from formulas */
+                next
+                  case Journalist_ChallengeResponse_case_4
+                  by contradiction /* from formulas */
+                next
+                  case Journalist_ChallengeResponse_case_5
+                  by contradiction /* from formulas */
+                next
+                  case Journalist_ChallengeResponse_case_6
+                  by contradiction /* from formulas */
+                next
+                  case Journalist_ChallengeResponse_case_7
+                  by contradiction /* from formulas */
+                next
+                  case Journalist_ChallengeResponse_case_8
+                  by contradiction /* from formulas */
+                next
+                  case Source_ChallengeResponse_case_1
+                  by contradiction /* from formulas */
+                next
+                  case Source_ChallengeResponse_case_2
+                  by contradiction /* from formulas */
+                next
+                  case Source_ChallengeResponse_case_3
+                  by contradiction /* from formulas */
+                next
+                  case Source_ChallengeResponse_case_4
+                  by contradiction /* from formulas */
+                next
+                  case Source_ChallengeResponse_case_5
+                  by contradiction /* from formulas */
+                next
+                  case Source_ChallengeResponse_case_6
                   by contradiction /* from formulas */
                 qed
               next
@@ -2861,7 +2856,7 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
               qed
             qed
           next
-            case ServerToAdversaryClient_case_13
+            case ServerToAdversaryClient_case_11
             solve( !Submission( $Server, ~id.1,
                                 <
                                  APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
@@ -2875,7 +2870,7 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
               by contradiction /* cyclic */
             qed
           next
-            case ServerToAdversaryClient_case_14
+            case ServerToAdversaryClient_case_12
             solve( !Submission( $Server, ~id.1,
                                 <
                                  APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
@@ -2889,7 +2884,7 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
               by contradiction /* cyclic */
             qed
           next
-            case ServerToAdversaryClient_case_15
+            case ServerToAdversaryClient_case_13
             solve( !Submission( $Server, ~id.1,
                                 <
                                  APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
@@ -2903,7 +2898,7 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
               by contradiction /* cyclic */
             qed
           next
-            case ServerToAdversaryClient_case_16
+            case ServerToAdversaryClient_case_14
             solve( !Submission( $Server, ~id.1,
                                 <
                                  APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
@@ -2933,7 +2928,10 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                           (SourceFetchPk( s_fetch_pk ) @ #t3)
                          ⇒
                           ⊥))  ∥
-                       (∃ #x.1. (!KU( 'g'^(~j_fetching_sk*~r*~x) ) @ #x.1) ∧ #x.1 < #vk.18)  ∥
+                       (∃ ss_any #t0 #x.
+                         (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
+                        ∧
+                         #x < #vk.18)  ∥
                        (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
                   case case_1
                   by contradiction /* from formulas */
@@ -2962,6 +2960,207 @@ solve( !LongTerm_Source_Key( s_fetching_sk, s_pke_sk, s_apke_sk ) ▶₀ #t )
                 by contradiction /* from formulas */
               qed
             qed
+          next
+            case ServerToAdversaryClient_case_15
+            solve( !Submission( $Server, ~id.1,
+                                <
+                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
+                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
+                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
+                                          $NR, 'g'^~j_fetching_sk), 
+                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 'g'
+                                >
+                   ) ▶₁ #vr.16 )
+              case AdversarySubmit
+              by contradiction /* cyclic */
+            qed
+          next
+            case ServerToAdversaryClient_case_16
+            solve( !Submission( $Server, ~id.1,
+                                <
+                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
+                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
+                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
+                                          $NR, 'g'^~j_fetching_sk), 
+                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
+                                 'g'>
+                   ) ▶₁ #vr.16 )
+              case AdversarySubmit
+              by contradiction /* cyclic */
+            qed
+          next
+            case ServerToAdversaryClient_case_17
+            solve( !Submission( $Server, ~id.1,
+                                <
+                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
+                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
+                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
+                                          $NR, 'g'^~j_fetching_sk), 
+                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g', 
+                                 'g'^k1>
+                   ) ▶₁ #vr.16 )
+              case AdversarySubmit
+              by contradiction /* cyclic */
+            qed
+          next
+            case ServerToAdversaryClient_case_18
+            solve( !Submission( $Server, ~id.1,
+                                <
+                                 APKE_Enc(kdf(<'apke', ~passphrase>), pk(~j_eapke_sk),
+                                          <'submission', 'g'^kdf(<'fetch', ~passphrase>), 
+                                           pk(kdf(<'pke', ~passphrase>)), ~msg>,
+                                          $NR, 'g'^~j_fetching_sk), 
+                                 PKE_Enc(pk(~j_epke_sk), <'pk', pk(kdf(<'apke', ~passphrase>))>), 'g'^k2, 
+                                 'g'^k1>
+                   ) ▶₁ #vr.16 )
+              case AdversarySubmit
+              by contradiction /* cyclic */
+            next
+              case Source_Send
+              solve( ((∀ #x #y.
+                        (Fetched( ~id ) @ #x) ∧
+                        (Reveal_Journalist_Fetching( 'g'^~j_fetching_sk ) @ #y)
+                       ⇒
+                        ¬(#y < #x)) ∧
+                      (∀ #x. (SecureDropInstanceReadAccess( $NR ) @ #x) ⇒ ⊥) ∧
+                      (∀ #x. (SecureDropInstanceCompromise( $NR ) @ #x) ⇒ ⊥))  ∥
+                     (∀ #x. (Reveal_Journalist_EAPKE( pk(~j_eapke_sk) ) @ #x) ⇒ ⊥) )
+                case case_1
+                solve( ((∀ j_fetch_pk #t2.
+                          (SourceSubmissionFor( ~id, j_fetch_pk ) @ #t2) ⇒ ⊥) ∧
+                        (∀ s_fetch_pk #t2 #t3.
+                          (JournalistSubmissionFor( ~id, s_fetch_pk ) @ #t2) ∧
+                          (SourceFetchPk( s_fetch_pk ) @ #t3)
+                         ⇒
+                          ⊥))  ∥
+                       (∃ ss_any #t0 #x.
+                         (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
+                        ∧
+                         #x < #vk.18)  ∥
+                       (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
+                  case case_1
+                  by contradiction /* from formulas */
+                next
+                  case case_2
+                  solve( (∃ #x.
+                           (Reveal_Journalist_Fetching( 'g'^~j_fetching_sk ) @ #x) ∧ #x < #vr.13)  ∥
+                         (∃ j_sig_pk #x.
+                           (Reveal_Journalist_SIG_Key( $NR, j_sig_pk ) @ #x) ∧ #x < #t)  ∥
+                         (∃ #x. (Reveal_Newsroom_Key( $NR ) @ #x) ∧ #x < #t) )
+                    case case_1
+                    by contradiction /* from formulas */
+                  next
+                    case case_2
+                    by contradiction /* from formulas */
+                  next
+                    case case_3
+                    by contradiction /* from formulas */
+                  qed
+                next
+                  case case_3
+                  by contradiction /* from formulas */
+                qed
+              next
+                case case_2
+                by contradiction /* from formulas */
+              qed
+            qed
+          next
+            case ServerToAdversaryClient_case_19
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_20
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_21
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_22
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_23
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_24
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_25
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_26
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_27
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_28
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_29
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_30
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_31
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_32
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_33
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_34
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_35
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_36
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_37
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_38
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_39
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_40
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_41
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_42
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_43
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_44
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_45
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_46
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_47
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_48
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_49
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
+          next
+            case ServerToAdversaryClient_case_50
+            by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z, z.1> ) ▶₁ #x.4 )
           next
             case SubmissionAccess
             solve( ((∀ #x #y.
@@ -3061,11 +3260,17 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
   solve( !LongTerm_Journalist_APKE_Key( $J, ~j_apke_sk ) ▶₂ #t )
     case Journalist_Enrollment
     solve( !KU( ~msg ) @ #vk )
+      case ServerAdversaryFromClient_case_1
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.3 )
+    next
+      case ServerAdversaryFromClient_case_2
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.3 )
+    next
       case ServerToAdversaryClient_case_0001
-      by contradiction /* from formulas */
+      by solve( !Submission( $Server, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #vr.4 )
     next
       case ServerToAdversaryClient_case_0002
-      by contradiction /* from formulas */
+      by solve( !Submission( $Server, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #vr.4 )
     next
       case ServerToAdversaryClient_case_0003
       by contradiction /* from formulas */
@@ -3098,6 +3303,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0013
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0014
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0015
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -3107,12 +3318,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0014
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0015
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0016
       by contradiction /* from formulas */
@@ -3130,6 +3335,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0021
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0022
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0023
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -3139,12 +3350,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0022
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0023
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0024
       by contradiction /* from formulas */
@@ -3306,6 +3511,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0077
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0078
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0079
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -3315,12 +3526,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0078
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0079
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0080
       by contradiction /* from formulas */
@@ -3338,6 +3543,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0085
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0086
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0087
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -3347,12 +3558,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0086
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0087
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0088
       by contradiction /* from formulas */
@@ -3514,6 +3719,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0141
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0142
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0143
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -3523,12 +3734,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0142
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0143
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0144
       by contradiction /* from formulas */
@@ -3546,6 +3751,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0149
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0150
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0151
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -3555,12 +3766,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0150
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0151
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0152
       by contradiction /* from formulas */
@@ -3722,6 +3927,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0205
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0206
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0207
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -3731,12 +3942,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0206
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0207
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0208
       by contradiction /* from formulas */
@@ -3754,6 +3959,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0213
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0214
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0215
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -3763,12 +3974,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0214
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0215
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0216
       by contradiction /* from formulas */
@@ -3930,6 +4135,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0269
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0270
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0271
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -3939,12 +4150,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0270
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0271
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0272
       by contradiction /* from formulas */
@@ -3962,6 +4167,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0277
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0278
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0279
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -3971,12 +4182,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0278
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0279
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0280
       by contradiction /* from formulas */
@@ -4138,6 +4343,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0333
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0334
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0335
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -4148,12 +4359,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0334
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0335
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0336
       by contradiction /* from formulas */
@@ -4171,6 +4376,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0341
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0342
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0343
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -4181,12 +4392,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0342
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0343
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0344
       by contradiction /* from formulas */
@@ -4348,6 +4553,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0397
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0398
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0399
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -4357,12 +4568,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0398
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0399
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0400
       by contradiction /* from formulas */
@@ -4380,6 +4585,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0405
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0406
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0407
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -4389,12 +4600,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0406
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0407
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0408
       by contradiction /* from formulas */
@@ -4556,6 +4761,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0461
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0462
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0463
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -4565,12 +4776,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0462
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0463
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0464
       by contradiction /* from formulas */
@@ -4588,6 +4793,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0469
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0470
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0471
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -4597,12 +4808,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0470
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0471
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0472
       by contradiction /* from formulas */
@@ -4764,6 +4969,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0525
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0526
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0527
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -4774,12 +4985,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0526
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0527
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0528
       by contradiction /* from formulas */
@@ -4797,6 +5002,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0533
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0534
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0535
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -4807,12 +5018,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0534
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0535
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0536
       by contradiction /* from formulas */
@@ -4974,55 +5179,72 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0589
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0590
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0591
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
+                                    <'submission', ~msg>, $NR, s_fetching_pk), 
+                           PKE_Enc(s_pke_pk, <'pk', pk(~j_apke_sk)>), 'g'^k2, 'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_0592
       by contradiction /* from formulas */
@@ -5040,55 +5262,72 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0597
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0598
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0599
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
+                                    <'submission', ~msg>, $NR, s_fetching_pk), 
+                           PKE_Enc(s_pke_pk, <'pk', pk(~j_apke_sk)>), 'g'^k2, 'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_0600
       by contradiction /* from formulas */
@@ -5250,55 +5489,72 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0653
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0654
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0655
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
+                                    <'submission', ~msg>, $NR, s_fetching_pk), 
+                           PKE_Enc(s_pke_pk, <'pk', pk(~j_apke_sk)>), 'g'^k2, 'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_0656
       by contradiction /* from formulas */
@@ -5316,55 +5572,72 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0661
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0662
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0663
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
+                                    <'submission', ~msg>, $NR, s_fetching_pk), 
+                           PKE_Enc(s_pke_pk, <'pk', pk(~j_apke_sk)>), 'g'^k2, 'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_0664
       by contradiction /* from formulas */
@@ -5526,55 +5799,67 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0717
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0718
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0719
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
+                                    <'submission', ~msg>, $NR, 'g'^kdf(<'fetch', ~passphrase>)), 
+                           PKE_Enc(pk(kdf(<'pke', ~passphrase>)), <'pk', pk(~j_apke_sk)>), 'g'^k2, 
+                           'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_0720
       by contradiction /* from formulas */
@@ -5592,55 +5877,67 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0725
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0726
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0727
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
+                                    <'submission', ~msg>, $NR, 'g'^kdf(<'fetch', ~passphrase>)), 
+                           PKE_Enc(pk(kdf(<'pke', ~passphrase>)), <'pk', pk(~j_apke_sk)>), 'g'^k2, 
+                           'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_0728
       by contradiction /* from formulas */
@@ -5802,6 +6099,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0781
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0782
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0783
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -5811,12 +6114,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0782
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0783
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0784
       by contradiction /* from formulas */
@@ -5834,6 +6131,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0789
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0790
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0791
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -5843,12 +6146,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0790
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0791
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0792
       by contradiction /* from formulas */
@@ -6010,6 +6307,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0845
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0846
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0847
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -6019,12 +6322,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0846
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0847
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0848
       by contradiction /* from formulas */
@@ -6042,6 +6339,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0853
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0854
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0855
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -6051,12 +6354,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0854
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0855
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0856
       by contradiction /* from formulas */
@@ -6218,6 +6515,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0909
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0910
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0911
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -6227,12 +6530,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0910
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0911
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0912
       by contradiction /* from formulas */
@@ -6250,6 +6547,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0917
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0918
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0919
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -6259,12 +6562,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0918
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0919
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0920
       by contradiction /* from formulas */
@@ -6426,6 +6723,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0973
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0974
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0975
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -6435,12 +6738,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0974
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0975
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0976
       by contradiction /* from formulas */
@@ -6458,6 +6755,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0981
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0982
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_0983
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -6467,12 +6770,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_0982
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_0983
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_0984
       by contradiction /* from formulas */
@@ -6634,6 +6931,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1037
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1038
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1039
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -6643,12 +6946,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1038
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1039
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1040
       by contradiction /* from formulas */
@@ -6666,6 +6963,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1045
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1046
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1047
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -6675,12 +6978,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1046
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1047
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1048
       by contradiction /* from formulas */
@@ -6842,6 +7139,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1101
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1102
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1103
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -6852,12 +7155,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1102
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1103
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1104
       by contradiction /* from formulas */
@@ -6875,6 +7172,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1109
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1110
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1111
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -6885,12 +7188,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1110
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1111
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1112
       by contradiction /* from formulas */
@@ -7052,6 +7349,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1165
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1166
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1167
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -7061,12 +7364,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1166
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1167
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1168
       by contradiction /* from formulas */
@@ -7084,6 +7381,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1173
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1174
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1175
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -7093,12 +7396,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1174
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1175
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1176
       by contradiction /* from formulas */
@@ -7260,6 +7557,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1229
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1230
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1231
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -7269,12 +7572,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1230
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1231
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1232
       by contradiction /* from formulas */
@@ -7292,6 +7589,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1237
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1238
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1239
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -7301,12 +7604,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1238
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1239
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1240
       by contradiction /* from formulas */
@@ -7468,6 +7765,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1293
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1294
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1295
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -7478,12 +7781,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1294
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1295
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1296
       by contradiction /* from formulas */
@@ -7501,6 +7798,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1301
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1302
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1303
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -7511,12 +7814,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1302
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1303
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1304
       by contradiction /* from formulas */
@@ -7678,55 +7975,72 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1357
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1358
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1359
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
+                                    <'submission', ~msg>, $NR, s_fetching_pk), 
+                           PKE_Enc(s_pke_pk, <'pk', pk(~j_apke_sk)>), 'g'^k2, 'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_1360
       by contradiction /* from formulas */
@@ -7744,55 +8058,72 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1365
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1366
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1367
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
+                                    <'submission', ~msg>, $NR, s_fetching_pk), 
+                           PKE_Enc(s_pke_pk, <'pk', pk(~j_apke_sk)>), 'g'^k2, 'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_1368
       by contradiction /* from formulas */
@@ -7954,55 +8285,72 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1421
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1422
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1423
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
+                                    <'submission', ~msg>, $NR, s_fetching_pk), 
+                           PKE_Enc(s_pke_pk, <'pk', pk(~j_apke_sk)>), 'g'^k2, 'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_1424
       by contradiction /* from formulas */
@@ -8020,55 +8368,72 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1429
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1430
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1431
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
+                                    <'submission', ~msg>, $NR, s_fetching_pk), 
+                           PKE_Enc(s_pke_pk, <'pk', pk(~j_apke_sk)>), 'g'^k2, 'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_1432
       by contradiction /* from formulas */
@@ -8230,55 +8595,67 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1485
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1486
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1487
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
+                                    <'submission', ~msg>, $NR, 'g'^kdf(<'fetch', ~passphrase>)), 
+                           PKE_Enc(pk(kdf(<'pke', ~passphrase>)), <'pk', pk(~j_apke_sk)>), 'g'^k2, 
+                           'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_1488
       by contradiction /* from formulas */
@@ -8296,55 +8673,67 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1493
-      solve( Client_Out( ~sess.1, $Server, ~chall ) ▶₀ #vr.10 )
-        case Journalist_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Journalist_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_1
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_2
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_3
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_4
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_5
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_6
-        by contradiction /* from formulas */
-      next
-        case Source_ChallengeResponse_case_7
-        by contradiction /* from formulas */
-      qed
+      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1494
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1495
-      by contradiction /* from formulas */
+      solve( !Submission( $Server, ~id.1,
+                          <
+                           APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
+                                    <'submission', ~msg>, $NR, 'g'^kdf(<'fetch', ~passphrase>)), 
+                           PKE_Enc(pk(kdf(<'pke', ~passphrase>)), <'pk', pk(~j_apke_sk)>), 'g'^k2, 
+                           'g'^k1>
+             ) ▶₁ #vr.7 )
+        case AdversarySubmit
+        by contradiction /* cyclic */
+      next
+        case Journalist_Send
+        solve( Client_Out( ~sess.1, $NR, ~id ) ▶₀ #vr.9 )
+          case Journalist_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Journalist_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_1
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_2
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_3
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_4
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_5
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_6
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_7
+          by contradiction /* from formulas */
+        next
+          case Source_ChallengeResponse_case_8
+          by contradiction /* from formulas */
+        qed
+      qed
     next
       case ServerToAdversaryClient_case_1496
       by contradiction /* from formulas */
@@ -8506,6 +8895,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1549
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1550
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1551
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -8515,12 +8910,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1550
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1551
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1552
       by contradiction /* from formulas */
@@ -8538,6 +8927,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1557
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1558
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1559
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -8547,12 +8942,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1558
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1559
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1560
       by contradiction /* from formulas */
@@ -8714,6 +9103,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1613
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1614
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1615
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -8723,12 +9118,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1614
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1615
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1616
       by contradiction /* from formulas */
@@ -8746,6 +9135,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1621
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1622
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1623
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -8755,12 +9150,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1622
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1623
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1624
       by contradiction /* from formulas */
@@ -8922,6 +9311,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1677
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1678
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1679
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -8931,12 +9326,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1678
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1679
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1680
       by contradiction /* from formulas */
@@ -8954,6 +9343,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1685
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1686
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1687
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -8963,12 +9358,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1686
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1687
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1688
       by contradiction /* from formulas */
@@ -9130,6 +9519,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1741
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1742
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1743
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -9139,12 +9534,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1742
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1743
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1744
       by contradiction /* from formulas */
@@ -9162,6 +9551,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1749
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1750
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1751
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -9171,12 +9566,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1750
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1751
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1752
       by contradiction /* from formulas */
@@ -9338,6 +9727,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1805
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1806
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1807
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -9347,12 +9742,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1806
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1807
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1808
       by contradiction /* from formulas */
@@ -9370,6 +9759,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1813
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1814
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1815
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -9379,12 +9774,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1814
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1815
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1816
       by contradiction /* from formulas */
@@ -9546,6 +9935,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1869
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1870
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1871
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -9556,12 +9951,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1870
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1871
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1872
       by contradiction /* from formulas */
@@ -9579,6 +9968,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1877
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1878
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1879
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -9589,12 +9984,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1878
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1879
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1880
       by contradiction /* from formulas */
@@ -9756,6 +10145,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1933
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1934
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1935
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -9765,12 +10160,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1934
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1935
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1936
       by contradiction /* from formulas */
@@ -9788,6 +10177,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1941
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1942
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1943
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -9797,12 +10192,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1942
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1943
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1944
       by contradiction /* from formulas */
@@ -9964,6 +10353,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_1997
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1998
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_1999
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -9973,12 +10368,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_1998
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_1999
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2000
       by contradiction /* from formulas */
@@ -9996,6 +10385,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2005
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2006
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2007
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -10005,12 +10400,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2006
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2007
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2008
       by contradiction /* from formulas */
@@ -10172,6 +10561,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2061
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2062
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2063
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -10182,12 +10577,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2062
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2063
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2064
       by contradiction /* from formulas */
@@ -10205,6 +10594,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2069
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2070
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2071
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -10215,12 +10610,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2070
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2071
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2072
       by contradiction /* from formulas */
@@ -10382,6 +10771,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2125
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2126
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2127
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -10417,10 +10812,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                       (SourceFetchPk( s_fetch_pk ) @ #t3)
                      ⇒
                       ⊥))  ∥
-                   (∃ #x.1.
-                     (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                   (∃ ss_any #t0 #x.
+                     (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                     ∧
-                     #x.1 < #vk.2)  ∥
+                     #x < #vk.2)  ∥
                    (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
               case case_1
               by contradiction /* from formulas */
@@ -10443,12 +10838,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2126
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2127
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2128
       by contradiction /* from formulas */
@@ -10466,6 +10855,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2133
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2134
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2135
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -10501,10 +10896,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                       (SourceFetchPk( s_fetch_pk ) @ #t3)
                      ⇒
                       ⊥))  ∥
-                   (∃ #x.1.
-                     (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                   (∃ ss_any #t0 #x.
+                     (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                     ∧
-                     #x.1 < #vk.2)  ∥
+                     #x < #vk.2)  ∥
                    (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
               case case_1
               by contradiction /* from formulas */
@@ -10527,12 +10922,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2134
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2135
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2136
       by contradiction /* from formulas */
@@ -10694,6 +11083,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2189
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2190
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2191
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -10729,10 +11124,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                       (SourceFetchPk( s_fetch_pk ) @ #t3)
                      ⇒
                       ⊥))  ∥
-                   (∃ #x.1.
-                     (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                   (∃ ss_any #t0 #x.
+                     (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                     ∧
-                     #x.1 < #vk.2)  ∥
+                     #x < #vk.2)  ∥
                    (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
               case case_1
               by contradiction /* from formulas */
@@ -10755,12 +11150,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2190
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2191
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2192
       by contradiction /* from formulas */
@@ -10778,6 +11167,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2197
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2198
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2199
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -10813,10 +11208,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                       (SourceFetchPk( s_fetch_pk ) @ #t3)
                      ⇒
                       ⊥))  ∥
-                   (∃ #x.1.
-                     (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                   (∃ ss_any #t0 #x.
+                     (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                     ∧
-                     #x.1 < #vk.2)  ∥
+                     #x < #vk.2)  ∥
                    (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
               case case_1
               by contradiction /* from formulas */
@@ -10839,12 +11234,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2198
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2199
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2200
       by contradiction /* from formulas */
@@ -11006,6 +11395,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2253
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2254
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2255
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -11039,10 +11434,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                     (SourceFetchPk( s_fetch_pk ) @ #t3)
                    ⇒
                     ⊥))  ∥
-                 (∃ #x.1.
-                   (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                 (∃ ss_any #t0 #x.
+                   (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                   ∧
-                   #x.1 < #vk.2)  ∥
+                   #x < #vk.2)  ∥
                  (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
             case case_1
             by contradiction /* from formulas */
@@ -11064,12 +11459,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2254
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2255
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2256
       by contradiction /* from formulas */
@@ -11087,6 +11476,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2261
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2262
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2263
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -11120,10 +11515,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                     (SourceFetchPk( s_fetch_pk ) @ #t3)
                    ⇒
                     ⊥))  ∥
-                 (∃ #x.1.
-                   (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                 (∃ ss_any #t0 #x.
+                   (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                   ∧
-                   #x.1 < #vk.2)  ∥
+                   #x < #vk.2)  ∥
                  (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
             case case_1
             by contradiction /* from formulas */
@@ -11145,12 +11540,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2262
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2263
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2264
       by contradiction /* from formulas */
@@ -11312,6 +11701,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2317
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2318
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2319
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -11321,12 +11716,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2318
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2319
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2320
       by contradiction /* from formulas */
@@ -11344,6 +11733,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2325
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2326
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2327
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -11353,12 +11748,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2326
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2327
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2328
       by contradiction /* from formulas */
@@ -11520,6 +11909,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2381
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2382
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2383
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -11529,12 +11924,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2382
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2383
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2384
       by contradiction /* from formulas */
@@ -11552,6 +11941,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2389
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2390
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2391
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -11561,12 +11956,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2390
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2391
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2392
       by contradiction /* from formulas */
@@ -11728,6 +12117,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2445
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2446
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2447
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -11737,12 +12132,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2446
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2447
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2448
       by contradiction /* from formulas */
@@ -11760,6 +12149,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2453
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2454
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2455
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -11769,12 +12164,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2454
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2455
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2456
       by contradiction /* from formulas */
@@ -11936,6 +12325,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2509
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2510
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2511
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -11945,12 +12340,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2510
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2511
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2512
       by contradiction /* from formulas */
@@ -11968,6 +12357,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2517
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2518
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2519
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -11977,12 +12372,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2518
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2519
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2520
       by contradiction /* from formulas */
@@ -12144,6 +12533,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2573
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2574
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2575
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -12153,12 +12548,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2574
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2575
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2576
       by contradiction /* from formulas */
@@ -12176,6 +12565,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2581
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2582
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2583
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -12185,12 +12580,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2582
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2583
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2584
       by contradiction /* from formulas */
@@ -12352,6 +12741,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2637
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2638
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2639
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -12362,12 +12757,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2638
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2639
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2640
       by contradiction /* from formulas */
@@ -12385,6 +12774,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2645
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2646
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2647
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -12395,12 +12790,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2646
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2647
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2648
       by contradiction /* from formulas */
@@ -12562,6 +12951,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2701
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2702
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2703
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -12571,12 +12966,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2702
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2703
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2704
       by contradiction /* from formulas */
@@ -12594,6 +12983,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2709
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2710
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2711
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -12603,12 +12998,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2710
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2711
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2712
       by contradiction /* from formulas */
@@ -12770,6 +13159,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2765
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2766
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2767
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -12779,12 +13174,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2766
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2767
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2768
       by contradiction /* from formulas */
@@ -12802,6 +13191,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2773
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2774
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2775
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -12811,12 +13206,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2774
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2775
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2776
       by contradiction /* from formulas */
@@ -12978,6 +13367,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2829
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2830
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2831
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -12988,12 +13383,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2830
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2831
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2832
       by contradiction /* from formulas */
@@ -13011,6 +13400,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2837
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2838
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2839
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -13021,12 +13416,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
         case AdversarySubmit
         by contradiction /* cyclic */
       qed
-    next
-      case ServerToAdversaryClient_case_2838
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2839
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2840
       by contradiction /* from formulas */
@@ -13188,6 +13577,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2893
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2894
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2895
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -13223,10 +13618,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                       (SourceFetchPk( s_fetch_pk ) @ #t3)
                      ⇒
                       ⊥))  ∥
-                   (∃ #x.1.
-                     (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                   (∃ ss_any #t0 #x.
+                     (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                     ∧
-                     #x.1 < #vk.2)  ∥
+                     #x < #vk.2)  ∥
                    (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
               case case_1
               by contradiction /* from formulas */
@@ -13249,12 +13644,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2894
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2895
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2896
       by contradiction /* from formulas */
@@ -13272,6 +13661,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2901
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2902
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2903
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -13307,10 +13702,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                       (SourceFetchPk( s_fetch_pk ) @ #t3)
                      ⇒
                       ⊥))  ∥
-                   (∃ #x.1.
-                     (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                   (∃ ss_any #t0 #x.
+                     (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                     ∧
-                     #x.1 < #vk.2)  ∥
+                     #x < #vk.2)  ∥
                    (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
               case case_1
               by contradiction /* from formulas */
@@ -13333,12 +13728,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2902
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2903
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2904
       by contradiction /* from formulas */
@@ -13500,6 +13889,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2957
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2958
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2959
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -13535,10 +13930,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                       (SourceFetchPk( s_fetch_pk ) @ #t3)
                      ⇒
                       ⊥))  ∥
-                   (∃ #x.1.
-                     (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                   (∃ ss_any #t0 #x.
+                     (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                     ∧
-                     #x.1 < #vk.2)  ∥
+                     #x < #vk.2)  ∥
                    (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
               case case_1
               by contradiction /* from formulas */
@@ -13561,12 +13956,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2958
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2959
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2960
       by contradiction /* from formulas */
@@ -13584,6 +13973,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2965
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2966
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_2967
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase>)),
@@ -13619,10 +14014,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                       (SourceFetchPk( s_fetch_pk ) @ #t3)
                      ⇒
                       ⊥))  ∥
-                   (∃ #x.1.
-                     (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                   (∃ ss_any #t0 #x.
+                     (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                     ∧
-                     #x.1 < #vk.2)  ∥
+                     #x < #vk.2)  ∥
                    (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
               case case_1
               by contradiction /* from formulas */
@@ -13645,12 +14040,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_2966
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_2967
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_2968
       by contradiction /* from formulas */
@@ -13812,6 +14201,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_3021
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_3022
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_3023
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -13845,10 +14240,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                     (SourceFetchPk( s_fetch_pk ) @ #t3)
                    ⇒
                     ⊥))  ∥
-                 (∃ #x.1.
-                   (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                 (∃ ss_any #t0 #x.
+                   (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                   ∧
-                   #x.1 < #vk.2)  ∥
+                   #x < #vk.2)  ∥
                  (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
             case case_1
             by contradiction /* from formulas */
@@ -13870,12 +14265,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_3022
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_3023
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_3024
       by contradiction /* from formulas */
@@ -13893,6 +14282,12 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
       by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_3029
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_3030
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_3031
       solve( !Submission( $Server, ~id.1,
                           <
                            APKE_Enc(~j_apke_sk, pk(kdf(<'apke', ~passphrase.1>)),
@@ -13926,10 +14321,10 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
                     (SourceFetchPk( s_fetch_pk ) @ #t3)
                    ⇒
                     ⊥))  ∥
-                 (∃ #x.1.
-                   (!KU( 'g'^(~r*~x*kdf(<'fetch', ~passphrase>)) ) @ #x.1)
+                 (∃ ss_any #t0 #x.
+                   (FetchStart( ~id, $NR, ss_any ) @ #t0) ∧ (!KU( ss_any ) @ #x)
                   ∧
-                   #x.1 < #vk.2)  ∥
+                   #x < #vk.2)  ∥
                  (∃ #x. (SecureDropInstanceCompromise( $NR ) @ #x)) )
             case case_1
             by contradiction /* from formulas */
@@ -13951,12 +14346,6 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
           by contradiction /* from formulas */
         qed
       qed
-    next
-      case ServerToAdversaryClient_case_3030
-      by contradiction /* from formulas */
-    next
-      case ServerToAdversaryClient_case_3031
-      by contradiction /* from formulas */
     next
       case ServerToAdversaryClient_case_3032
       by contradiction /* from formulas */
@@ -14080,6 +14469,108 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
     next
       case ServerToAdversaryClient_case_3072
       by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_3073
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_3074
+      by contradiction /* from formulas */
+    next
+      case ServerToAdversaryClient_case_3075
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3076
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3077
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3078
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3079
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3080
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3081
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3082
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3083
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3084
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3085
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3086
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3087
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3088
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3089
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3090
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3091
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3092
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3093
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3094
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3095
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3096
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3097
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3098
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3099
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3100
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3101
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3102
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3103
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3104
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3105
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
+    next
+      case ServerToAdversaryClient_case_3106
+      by solve( !Submission( $NR.1, ~msg, <ct1, ct2, z.1, z.2> ) ▶₁ #x.5 )
     next
       case SubmissionAccess_case_001
       by contradiction /* from formulas */
@@ -14660,46 +15151,14 @@ solve( !Journalist_Enrolled( $NR, $J ) ▶₁ #t )
   qed
 qed
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /* All wellformedness checks were successful. */
 
 /*
 Generated from:
-Tamarin version 1.11.0
+Tamarin version 1.12.0
 Maude version 3.5
-Git revision: 60154410af80bc7664662a63f5dfcffb12f98903, branch: cli-oracle-quit
-Compiled at: 2025-11-07 16:07:16.928254149 UTC
+Git revision: 82780bbaf3328a45f624ddb41e51bf75425f851c (with uncommited changes), branch: master
+Compiled at: 2026-03-07 14:22:39.174278293 UTC
 */
 
 end
